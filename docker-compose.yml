@@ -1,0 +1,48 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: savewise-postgres
+    environment:
+      POSTGRES_USER: ${DB_USER:-savewise}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-savewise123}
+      POSTGRES_DB: ${DB_NAME:-savewise}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-savewise} -d ${DB_NAME:-savewise}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - savewise-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: savewise-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - savewise-network
+
+volumes:
+  postgres_data:
+    name: savewise-postgres-data
+  redis_data:
+    name: savewise-redis-data
+
+networks:
+  savewise-network:
+    name: savewise-network
