@@ -1,0 +1,273 @@
+version: '3.8'
+
+services:
+  # ==============================================
+  # Database Services
+  # ==============================================
+  postgres:
+    image: postgres:14-alpine
+    container_name: savewise-postgres
+    environment:
+      POSTGRES_DB: savewise_db
+      POSTGRES_USER: savewise_user
+      POSTGRES_PASSWORD: savewise_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/migrations:/docker-entrypoint-initdb.d
+    networks:
+      - savewise-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U savewise_user -d savewise_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: savewise-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - savewise-network
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ==============================================
+  # Message Queue Services
+  # ==============================================
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: savewise-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: savewise_user
+      RABBITMQ_DEFAULT_PASS: savewise_password
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - savewise-network
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 30s
+      timeout: 30s
+      retries: 5
+
+  # ==============================================
+  # Backend Services
+  # ==============================================
+  api-gateway:
+    build:
+      context: ./infrastructure/docker
+      dockerfile: Dockerfile.api-gateway
+    container_name: savewise-api-gateway
+    environment:
+      - NODE_ENV=development
+      - PORT=3000
+      - DATABASE_URL=postgresql://savewise_user:savewise_password@postgres:5432/savewise_db
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=your-super-secret-jwt-key
+      - AUTH_SERVICE_URL=http://auth-service:3001
+      - TRANSACTION_SERVICE_URL=http://transaction-service:3002
+      - BUDGET_SERVICE_URL=http://budget-service:3003
+      - GOALS_SERVICE_URL=http://goals-service:3004
+      - ANALYTICS_SERVICE_URL=http://analytics-service:3005
+      - NOTIFICATION_SERVICE_URL=http://notification-service:3006
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - savewise-network
+    volumes:
+      - ./backend/api-gateway:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  auth-service:
+    build:
+      context: ./infrastructure/docker
+      dockerfile: Dockerfile.auth
+    container_name: savewise-auth-service
+    environment:
+      - NODE_ENV=development
+      - PORT=3001
+      - DATABASE_URL=postgresql://savewise_user:savewise_password@postgres:5432/savewise_db
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=your-super-secret-jwt-key
+      - JWT_REFRESH_SECRET=your-refresh-secret-key
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - savewise-network
+    volumes:
+      - ./backend/services/auth-service:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  transaction-service:
+    build:
+      context: ./infrastructure/docker
+      dockerfile: Dockerfile.transaction
+    container_name: savewise-transaction-service
+    environment:
+      - NODE_ENV=development
+      - PORT=3002
+      - DATABASE_URL=postgresql://savewise_user:savewise_password@postgres:5432/savewise_db
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://savewise_user:savewise_password@rabbitmq:5672
+    ports:
+      - "3002:3002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - savewise-network
+    volumes:
+      - ./backend/services/transaction-service:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  budget-service:
+    build:
+      context: ./infrastructure/docker
+      dockerfile: Dockerfile.budget
+    container_name: savewise-budget-service
+    environment:
+      - NODE_ENV=development
+      - PORT=3003
+      - DATABASE_URL=postgresql://savewise_user:savewise_password@postgres:5432/savewise_db
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://savewise_user:savewise_password@rabbitmq:5672
+    ports:
+      - "3003:3003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - savewise-network
+    volumes:
+      - ./backend/services/budget-service:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  goals-service:
+    build:
+      context: ./infrastructure/docker
+      dockerfile: Dockerfile.goals
+    container_name: savewise-goals-service
+    environment:
+      - NODE_ENV=development
+      - PORT=3004
+      - DATABASE_URL=postgresql://savewise_user:savewise_password@postgres:5432/savewise_db
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://savewise_user:savewise_password@rabbitmq:5672
+    ports:
+      - "3004:3004"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - savewise-network
+    volumes:
+      - ./backend/services/saving-goals-service:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  analytics-service:
+    build:
+      context: ./infrastructure/docker
+      dockerfile: Dockerfile.analytics
+    container_name: savewise-analytics-service
+    environment:
+      - NODE_ENV=development
+      - PORT=3005
+      - DATABASE_URL=postgresql://savewise_user:savewise_password@postgres:5432/savewise_db
+      - REDIS_URL=redis://redis:6379
+    ports:
+      - "3005:3005"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - savewise-network
+    volumes:
+      - ./backend/services/analytics-service:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: ./infrastructure/docker
+      dockerfile: Dockerfile.notification
+    container_name: savewise-notification-service
+    environment:
+      - NODE_ENV=development
+      - PORT=3006
+      - DATABASE_URL=postgresql://savewise_user:savewise_password@postgres:5432/savewise_db
+      - REDIS_URL=redis://redis:6379
+      - RABBITMQ_URL=amqp://savewise_user:savewise_password@rabbitmq:5672
+    ports:
+      - "3006:3006"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - savewise-network
+    volumes:
+      - ./backend/services/notification-service:/app
+      - /app/node_modules
+    restart: unless-stopped
+
+# ==============================================
+# Volume Definitions
+# ==============================================
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  rabbitmq_data:
+    driver: local
+
+# ==============================================
+# Network Definitions
+# ==============================================
+networks:
+  savewise-network:
+    driver: bridge

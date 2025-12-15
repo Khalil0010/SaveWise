@@ -1,0 +1,23 @@
+{
+  "name": "@savewise/backend",
+  "version": "1.0.0",
+  "description": "SaveWise Backend Services",
+  "private": true,
+  "workspaces": [
+    "services/*",
+    "api-gateway"
+  ],
+  "scripts": {
+    "install:services": "yarn install",
+    "build:services": "yarn workspaces run build",
+    "dev:services": "concurrently \"yarn dev:api-gateway\" \"yarn dev:services:all\"",
+    "dev:api-gateway": "yarn workspace @savewise/backend-api-gateway dev",
+    "dev:services:all": "concurrently \"yarn workspace @savewise/backend-auth-service dev\" \"yarn workspace @savewise/backend-transaction-service dev\" \"yarn workspace @savewise/backend-budget-service dev\" \"yarn workspace @savewise/backend-goals-service dev\" \"yarn workspace @savewise/backend-analytics-service dev\" \"yarn workspace @savewise/backend-notification-service dev\"",
+    "lint:services": "yarn workspaces run lint",
+    "test:services": "yarn workspaces run test",
+    "clean:services": "yarn workspaces run clean"
+  },
+  "devDependencies": {
+    "concurrently": "^8.0.0"
+  }
+}
