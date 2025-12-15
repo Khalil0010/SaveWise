@@ -1,0 +1,47 @@
+{
+  "name": "savewise-monorepo",
+  "version": "1.0.0",
+  "description": "SaveWise - Personal Finance Management Platform",
+  "private": true,
+  "workspaces": [
+    "backend/*",
+    "mobile",
+    "shared/*"
+  ],
+  "scripts": {
+    "install:all": "yarn install",
+    "build": "yarn workspaces run build",
+    "dev": "concurrently \"yarn dev:backend\" \"yarn dev:mobile\"",
+    "dev:backend": "yarn workspace @savewise/backend-api-gateway dev",
+    "dev:mobile": "yarn workspace @savewise/mobile dev",
+    "lint": "yarn workspaces run lint",
+    "lint:fix": "yarn workspaces run lint:fix",
+    "test": "yarn workspaces run test",
+    "clean": "yarn workspaces run clean",
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:build": "docker-compose build",
+    "db:migrate": "yarn workspace @savewise/backend-shared db:migrate",
+    "db:seed": "yarn workspace @savewise/backend-shared db:seed"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "concurrently": "^8.0.0",
+    "eslint": "^8.0.0",
+    "eslint-config-prettier": "^9.0.0",
+    "eslint-plugin-prettier": "^5.0.0",
+    "prettier": "^3.0.0",
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "yarn": ">=1.22.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-org/savewise.git"
+  },
+  "license": "MIT"
+}

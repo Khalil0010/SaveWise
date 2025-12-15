@@ -1,0 +1,42 @@
+# SaveWise Notification Service Dockerfile
+FROM node:18-alpine AS base
+
+FROM base AS deps
+RUN apk add --no-cache libc6-compat
+WORKDIR /app
+
+COPY backend/services/notification-service/package.json ./
+COPY backend/services/notification-service/package-lock.json* ./
+COPY shared/package.json ./shared/
+COPY shared/package-lock.json* ./shared/
+
+RUN yarn install --frozen-lockfile
+
+FROM base AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
+
+RUN yarn workspace @savewise/backend-notification-service build
+
+FROM base AS runner
+WORKDIR /app
+
+ENV NODE_ENV production
+
+RUN addgroup --system --gid 1001 savewise
+RUN adduser --system --uid 1001 savewise
+
+COPY --from=builder /app/backend/services/notification-service/dist ./dist
+COPY --from=builder /app/backend/services/notification-service/node_modules ./node_modules
+COPY --from=builder /app/shared ./shared
+COPY --from=builder /app/backend/services/notification-service/package.json ./package.json
+
+USER savewise
+
+EXPOSE 3006
+
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+  CMD node dist/health-check.js
+
+CMD ["node", "dist/index.js"]
